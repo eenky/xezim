@@ -38,6 +38,7 @@ mod cast_class_member_enum_range;
 mod cast_operand_context;
 mod const_cast_signedness_2245;
 mod cast_typeparam;
+mod cast_variable_named_like_class;
 mod cast_valparam_typeparam_static;
 mod cast_value_param_specs;
 mod circular_typedef_diagnostics;
