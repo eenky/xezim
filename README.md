@@ -27,6 +27,8 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
+> This is the **xez fork**: `FORK.md` lists what it changes and how to build it.
+
 ---
 
 ## Welcome to Xezim

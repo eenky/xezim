@@ -12,10 +12,6 @@
 
 * **Rust 1.100 or newer** (the minimum supported version is checked in CI).
   Install it from https://www.rust-lang.org/tools/install.
-* **Git access to GitHub.** The parser and elaborator live in a second
-  repository, [xezim-core](https://github.com/aionhw/xezim-core), which Cargo
-  fetches automatically as a pinned git dependency. There is no submodule and
-  nothing else to clone.
 * **Clang and LLVM tools** (`clang`, `clang++`, `llvm-ar`, `llvm-ranlib`)
   on `PATH` for native dependencies, DPI and VPI. Install `clang llvm` with
   your package manager on Linux. On macOS, install `llvm` with Homebrew and
@@ -110,13 +106,12 @@ backend. They are switched on at run time; see the
 
 ## Repository layout
 
-xezim is split across two repositories. This one holds the simulator and the
-command-line tool; [xezim-core](https://github.com/aionhw/xezim-core) holds
-the shared front end and is consumed as a git dependency:
+This fork holds both halves of xezim: the simulator with the command-line tool,
+and the shared front end from [xezim-core](https://github.com/aionhw/xezim-core):
 
 ```
-xezim-core (git dependency) — preprocessor, parser, elaboration, values, SDF, VCD
-xezim (this repository)     — bytecode compiler, simulator, CLI (binary: xezim)
+xezim-core/                 — preprocessor, parser, elaboration, values, SDF, VCD
+src/                        — bytecode compiler, simulator, CLI (binary: xezim)
 ```
 
 ```
@@ -139,28 +134,6 @@ xezim (this repository)     — bytecode compiler, simulator, CLI (binary: xezim
 
 ## Working on xezim-core
 
-`xezim-core` is pinned to the exact revision this xezim revision was tested
-against (see `rev = ...` in `Cargo.toml`). A bare clone therefore always
-builds the verified pair — never an untested newer core — and a release tag
-of xezim pairs with the core revision it shipped with. The pin moves in the
-same commit that starts depending on new core behaviour.
-
-To work on core, clone it next to (or inside) this repository and switch the
-build to it. After this, plain `cargo build` uses your checkout directly, with
-**no network fetch**:
-
-```bash
-git clone https://github.com/aionhw/xezim-core.git ../xezim-core
-./scripts/use-local-core.sh        # detects ./xezim-core or ../xezim-core
-cargo build --release              # builds against the local checkout
-```
-
-The script writes a git-ignored `.cargo/local-core.toml` with a `[patch]` that
-overrides the pinned dependency. The tracked `.cargo/config.toml` includes
-this file and retains the compiler settings; `./scripts/use-local-core.sh --remove`
-returns to the pin. For a one-off invocation without persistent state,
-`./scripts/cargo-local.sh build --release` applies the same patch for a
-single command when `../xezim-core` exists.
-
-`cargo tree -p xezim-core` shows which copy is in use (a path in parentheses
-means your local checkout is active).
+In this fork the front end is the directory `xezim-core/`, a path dependency.
+Edit it there; `cargo build` picks the change up. See `FORK.md` for the
+upstream revision it came from and how to take a newer one.
