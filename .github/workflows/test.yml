@@ -22,13 +22,11 @@ jobs:
 
       - uses: ./.github/actions/setup-llvm
 
-      # xezim-core is a git dependency in Cargo.toml (cargo clones it), but
-      # Cargo.lock is gitignored so it tracks a moving main — the build cache
-      # key still needs the core commit to avoid reusing a tree built against
-      # a different core.
-      - name: Resolve xezim-core HEAD
+      # The front end is in the tree (FORK.md); its tree id is the part of the
+      # build cache key that follows it.
+      - name: Read the core tree id
         run: |
-          echo "CORE_SHA=$(git ls-remote https://github.com/aionhw/xezim-core.git refs/heads/main | cut -f1)" >> "$GITHUB_ENV"
+          echo "CORE_SHA=$(git rev-parse HEAD:xezim-core)" >> "$GITHUB_ENV"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

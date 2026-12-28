@@ -41,7 +41,7 @@ fn env_var_registry_matches_sources() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut used = BTreeSet::new();
     collect_vars(&manifest.join("src"), &mut used);
-    let core_src = manifest.join("../xezim-core/src");
+    let core_src = manifest.join("xezim-core/src");
     if core_src.is_dir() {
         collect_vars(&core_src, &mut used);
     }

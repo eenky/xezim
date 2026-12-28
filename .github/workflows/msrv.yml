@@ -19,10 +19,10 @@ jobs:
 
       - uses: ./.github/actions/setup-llvm
 
-      - name: Read the pinned toolchain and core revision
+      - name: Read the pinned toolchain and the core tree
         run: |
           TASK_MSRV=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-          CORE_SHA=$(sed -nE 's/^xezim-core = .*rev = "([0-9a-f]{40})".*/\1/p' Cargo.toml)
+          CORE_SHA=$(git rev-parse HEAD:xezim-core)
           test -n "$TASK_MSRV"
           test -n "$CORE_SHA"
           echo "MSRV=$TASK_MSRV" >> "$GITHUB_ENV"

@@ -1,6 +1,6 @@
 [package]
 name = "xezim"
-version = "0.11.8"
+version = "0.11.8+xez.1"
 build = "src/build.rs"
 edition = "2024"
 rust-version = "1.100"
@@ -10,18 +10,10 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 ahash = { version = "0.8", features = ["serde"] }
 rand = "0.8"
-# Fetched from git so `cargo build` works from a bare clone of this repo
-# alone — PINNED to the exact xezim-core revision this xezim revision was
-# tested against (a floating branch let a fresh clone resolve a core the
-# code had never met). The rev is bumped in the same push that starts
-# depending on new core behavior; releases therefore always pair.
-#
-# Local checkout at ./xezim-core or ../xezim-core? Run
-# `./scripts/use-local-core.sh` once (or use scripts/cargo-local.sh per
-# invocation) and plain `cargo build` uses it — no network, no git dep.
-# See "Working on xezim-core" in docs/building.md and AGENTS.md.
-xezim-core = { git = "https://github.com/aionhw/xezim-core.git", rev = "84ae9fd92400478125f437914ca52ddddd869792" }
-sv-parser = { git = "https://github.com/aionhw/xezim-core.git", rev = "84ae9fd92400478125f437914ca52ddddd869792" }
+# This fork keeps the front end in its own tree, so one commit holds a fix that
+# needs both halves. FORK.md names the upstream revisions and how to update.
+xezim-core = { path = "xezim-core" }
+sv-parser = { path = "xezim-core/xezim-parser" }
 libloading = "0.8"
 libffi = "3"
 libc = "0.2"
