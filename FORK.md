@@ -25,7 +25,7 @@ here, so that a fix in both halves is one commit.
 ## Build
 
 ```bash
-scripts/install-xez.sh            # release build into ~/.local/bin/xezim-xez
+scripts/install-xez.sh            # release build into ~/.local/xez/bin/xezim
 ```
 
 With 8 GB of memory or less, `XEZ_LOW_MEMORY=1` uses less at some cost in speed.
