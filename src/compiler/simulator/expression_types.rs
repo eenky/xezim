@@ -72,18 +72,18 @@ impl Simulator {
         false
     }
 
-    /// §8.9, §8.25: the class a type parameter stands for as the type of
-    /// property `expr` reached from outside its class, by a specialization
-    /// (`C#(leaf)::st`), a typedef of one or a handle. The parameter is that
-    /// specialization's, not one of the code that names the property. None for
-    /// any other property.
-    pub(super) fn scoped_type_param_class(&self, expr: &Expression) -> Option<String> {
+    /// §8.9, §8.25: the specialization and the property that `expr` names from
+    /// outside the class: `C#(leaf)::st`, or through a typedef or a handle.
+    pub(super) fn scoped_property<'e>(
+        &self,
+        expr: &'e Expression,
+    ) -> Option<((String, String), &'e str)> {
         let of_name = |head: &str| match self.eval_ident_handle(head).filter(|&h| h != 0) {
             Some(h) => self.heap.get(h)?.as_ref()?.spec().cloned(),
             None => self.resolve_class_scope_prefix(head).and_then(|(b, s)| Some((b, s?))),
         };
         let plain = |s: &HierPathSegment| s.selects.is_empty();
-        let ((base, sig), prop) = match &expr.kind {
+        Some(match &expr.kind {
             ExprKind::MemberAccess(m) => {
                 let spec = match &m.expr.kind {
                     ExprKind::Specialization(_) => self.resolve_call_spec_params(
@@ -95,13 +95,22 @@ impl Simulator {
                     }
                     _ => return None,
                 };
-                (spec, &m.member.name)
+                (spec, m.member.name.as_str())
             }
             ExprKind::Ident(h) if h.path.len() == 2 && h.path.iter().all(plain) => {
-                (of_name(&h.path[0].name.name)?, &h.path[1].name.name)
+                (of_name(&h.path[0].name.name)?, h.path[1].name.name.as_str())
             }
             _ => return None,
-        };
+        })
+    }
+
+    /// §8.9, §8.25: the class a type parameter stands for as the type of
+    /// property `expr` reached from outside its class, by a specialization
+    /// (`C#(leaf)::st`), a typedef of one or a handle. The parameter is that
+    /// specialization's, not one of the code that names the property. None for
+    /// any other property.
+    pub(super) fn scoped_type_param_class(&self, expr: &Expression) -> Option<String> {
+        let ((base, sig), prop) = self.scoped_property(expr)?;
         let cd = self.get_class_def(&base)?;
         let DataType::TypeReference { name, .. } = cd.property_types.get(prop)? else {
             return None;

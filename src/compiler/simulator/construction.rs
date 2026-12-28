@@ -3302,17 +3302,41 @@ impl Simulator {
             return None;
         }
         let (cls, spec) = (inst.class_name.to_string(), inst.spec().cloned());
-        // The class in `obj`'s chain that declares `m`, and its declared type.
+        self.member_spec_within(cls, spec, Some(h), &prop)
+    }
+
+    /// §8.9, §8.25: `C#(args)::m = new` from outside the class: the type to
+    /// construct for static member `m`, spelled `Base#(sig)` when it is
+    /// declared through `C`'s parameters (`static G#(T) m;`). `None` when the
+    /// lvalue is no such member, or its type takes no parameters.
+    pub(super) fn scoped_member_spec_name(&mut self, lvalue: &Expression) -> Option<String> {
+        let ((cls, sig), prop) = self.scoped_property(lvalue)?;
+        let prop = prop.to_string();
+        let spec = Some((cls.clone(), self.canonicalize_spec_sig(&cls, &sig)));
+        let (base, sig) = self.member_spec_within(cls, spec, None, &prop)?;
+        Some(format!("{base}#({sig})"))
+    }
+
+    /// The specialization that member `prop` of class `cls` is declared with,
+    /// read in the scope of specialization `spec` and object `this`.
+    fn member_spec_within(
+        &mut self,
+        cls: String,
+        spec: Option<(String, String)>,
+        this: Option<usize>,
+        prop: &str,
+    ) -> Option<(String, String)> {
+        // The class in `cls`'s chain that declares `prop`, and its declared type.
         let mut cur = Some(cls.as_str());
         let mut decl = None;
         for _ in 0..64 {
             let Some(cd) = cur.and_then(|c| self.module.classes.get(c)) else {
                 break;
             };
-            if let Some(sig) = cd.properties.get(&prop) {
+            if let Some(sig) = cd.properties.get(prop) {
                 decl = Some((
                     sig.type_name.clone()?,
-                    cd.property_type_args.get(&prop).cloned(),
+                    cd.property_type_args.get(prop).cloned(),
                 ));
                 break;
             }
@@ -3320,7 +3344,7 @@ impl Simulator {
         }
         let (tn, args) = decl?;
         let saved_spec = std::mem::replace(&mut self.current_spec, spec);
-        self.this_stack.push(Some(h));
+        self.this_stack.push(this);
         self.class_context_stack.push(Some(cls));
         let out = match args.filter(|a| !a.is_empty()) {
             // `G#(T) m;`: the arguments resolved through `obj`'s bindings.

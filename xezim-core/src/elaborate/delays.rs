@@ -126,6 +126,14 @@ pub fn rewrite_scope_time_semantics(
     for s in stmts.iter_mut() {
         rewrite_stmt_delays(s, unit_s, prec_s, tick_s);
     }
+    // A finer precision than the 1 ns of a module without a timescale must
+    // travel with the delay: a package body runs in a module's process, whose
+    // own precision the simulator rounds to.
+    if prec_exp < -9 {
+        for s in stmts.iter_mut() {
+            mark_scoped_delays(s, prec_exp - secs_to_exp(tick_s));
+        }
+    }
     for s in stmts.iter_mut() {
         scope_time_stmt(s, unit_exp, prec_exp);
     }
@@ -944,6 +952,10 @@ pub fn rewrite_udp_instance_delays(
     }
 }
 
+/// §3.14.3: `$__xz_scoped_delay(n, ticks)`, a delay of a package or a class
+/// that rounds to its own precision, `10^n` ticks, in whatever module it runs.
+pub const SCOPED_DELAY: &str = "$__xz_scoped_delay";
+
 /// Replace a single delay expression with its tick-count equivalent.
 /// The elaborated form of a `1step` delay value (§3.14.3): one global tick,
 /// not rounded to the running scope's precision.
@@ -1134,6 +1146,53 @@ fn rewrite_intra_marker_delay(e: &mut Expression, unit_s: f64, prec_s: f64, tick
             rewrite_delay_expr(&mut args[0], unit_s, prec_s, tick_s);
         }
     }
+}
+
+/// Wrap every delay of `stmt` in [`SCOPED_DELAY`], `diff` being the scope's
+/// precision over the tick as a power of ten.
+fn mark_scoped_delays(stmt: &mut Statement, diff: i32) {
+    fn mark(d: &mut Expression, diff: i32) {
+        // `1step` is one tick in every scope.
+        if matches!(&d.kind, ExprKind::SystemCall(c) if c.name == ONE_STEP_DELAY || c.name == SCOPED_DELAY) {
+            return;
+        }
+        let span = d.span;
+        let ticks = std::mem::replace(d, Expression::new(ExprKind::Null, span));
+        let grid = crate::ast::expr::NumberLiteral::Real(f64::from(diff.max(0)));
+        *d = Expression::new(
+            ExprKind::SystemCall(Box::new(SystemCallData {
+                name: SCOPED_DELAY.to_string(),
+                args: vec![
+                    Expression::new(ExprKind::Number(Box::new(grid)), span),
+                    ticks,
+                ],
+            })),
+            span,
+        );
+    }
+    fn mark_intra(e: &mut Expression, diff: i32) {
+        if let ExprKind::SystemCall(c) = &mut e.kind
+            && c.name == "$__xz_intra_delay"
+            && c.args.len() == 2
+        {
+            mark(&mut c.args[0], diff);
+        }
+    }
+    match &mut stmt.kind {
+        StatementKind::TimingControl {
+            control: TimingControl::Delay(d),
+            ..
+        } => mark(d, diff),
+        StatementKind::BlockingAssign { rvalue, .. } => mark_intra(rvalue, diff),
+        StatementKind::NonblockingAssign { delay, rvalue, .. } => {
+            if let Some(d) = delay {
+                mark(d, diff);
+            }
+            mark_intra(rvalue, diff);
+        }
+        _ => {}
+    }
+    for_each_child_stmt_mut(stmt, &mut |s| mark_scoped_delays(s, diff));
 }
 
 fn rewrite_stmt_delays(stmt: &mut Statement, unit_s: f64, prec_s: f64, tick_s: f64) {

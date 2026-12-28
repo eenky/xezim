@@ -37,6 +37,18 @@ impl Simulator {
         {
             return 1;
         }
+        // §3.14.3: code of a package rounds to the package's precision, not to
+        // the one of the module whose process runs it.
+        let precision_diff = match &d.kind {
+            ExprKind::SystemCall(c) if c.name == super::elaborate::SCOPED_DELAY => match &c.args[0].kind {
+                ExprKind::Number(n) => match &**n {
+                    NumberLiteral::Real(diff) => *diff as i32,
+                    _ => precision_diff,
+                },
+                _ => precision_diff,
+            },
+            _ => precision_diff,
+        };
         self.delay_value_to_ticks_at(v, d.span, precision_diff)
     }
 

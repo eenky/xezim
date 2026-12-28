@@ -170,7 +170,15 @@ impl Simulator {
         // the FIRST assignment target after the call — `value = r.read(c)`
         // in uvm_config_db::get (issue #113). One-shot; also cleared at the
         // next function-call entry so it cannot leak further than that.
-        if let Some(nm) = self.pending_vif_return.take().filter(|s| !s.is_empty()) {
+        // A caller that consumed the return another way leaves the record
+        // behind, so the value must be that interface's handle: otherwise the
+        // next assignment, such as `obj = new`, turned its target into an
+        // alias of the interface.
+        if let Some(nm) = self.pending_vif_return.take().filter(|s| {
+            !s.is_empty()
+                && (!self.is_interface_instance(s)
+                    || val.to_u64() == Some(Self::iface_handle_token(s)))
+        }) {
             let synth = Expression::new(
                 ExprKind::Ident(Box::new(crate::ast::expr::HierarchicalIdentifier {
                     root: None,

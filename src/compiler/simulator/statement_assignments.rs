@@ -5447,6 +5447,7 @@ impl Simulator {
                 .map(|(_, c)| c)
                 .or_else(|| self.scoped_type_param_class(lvalue))
                 .or_else(|| self.below_type_param_class(lvalue))
+                .or_else(|| self.scoped_member_spec_name(lvalue))
         } else {
             None
         };

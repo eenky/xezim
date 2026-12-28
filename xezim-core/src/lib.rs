@@ -461,7 +461,8 @@ pub use value::Value;
 ///         v0xb3: retain coverage bin set expressions.
 ///         v0xb5: charge-aware switch drivers.
 ///         v0xb4: signal of a clocking block's output edge skews (§14.4).
-pub const XEZIM_BYTECODE_MAGIC: &[u8; 8] = b"XEZIMBC\xb5";
+// The xez fork counts from 0xf0, so its caches never pass for upstream ones.
+pub const XEZIM_BYTECODE_MAGIC: &[u8; 8] = b"XEZIMBC\xf0";
 // Distinguish mixed-language artifacts without changing the SV format.
 // Keep the seven-byte prefix recognized by the CLI artifact detector.
 const VHDL_MAGIC: &[u8; 8] = b"XEZIMBC\xfc";
@@ -2761,6 +2762,30 @@ fn parse_and_elaborate(
     // Global simulation tick = the finest precision across the design
     // (default 1 ns). All module delays are then pre-scaled to this unit.
     let tick_s = eff_ts.values().map(|&(_, p)| p).fold(1e-9_f64, f64::min);
+    // §3.14.3: the precision of a package counts too. Without it, a delay such
+    // as `#1.234ns` in a class of a `timeprecision 1ps` package rounded to the
+    // precision of the modules.
+    let tick_s = if cli.force.is_some() {
+        tick_s
+    } else {
+        all_descriptions
+            .iter()
+            .filter_map(|desc| match desc {
+                ast::Description::Package(p) => Some(p),
+                _ => None,
+            })
+            .flat_map(|p| {
+                let declared = p.items.iter().filter_map(|item| match item {
+                    ast::decl::PackageItem::TimeunitsDecl(td) => td
+                        .precision
+                        .as_ref()
+                        .map(|t| elaborate::exp_to_secs(elaborate::time_literal_to_exp(t))),
+                    _ => None,
+                });
+                declared.chain(module_timescales.get(&p.name.name).map(|&(_, p)| p))
+            })
+            .fold(tick_s, f64::min)
+    };
     let mut module_timescale_exp: crate::hasher::HashMap<String, (i32, i32)> =
         crate::hasher::HashMap::default();
     for (n, &(u, p)) in &eff_ts {

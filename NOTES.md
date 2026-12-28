@@ -74,6 +74,18 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
 
 **Correctness**
 
+- Fork: the delays of a package round to the package's time precision, and a
+  package's precision counts for the simulation's tick (§3.14.3). Both used
+  the module that ran the code, so `#1.234ns` could last 1 ns.
+- Fork: `$cast` checks a variable's declared type when a class has the same
+  name as the variable (§23.9, §8.16). It returned 0 for a valid cast, which
+  stopped UVM register models.
+- Fork: an object made after a method returned a virtual interface is stored
+  (§8.7, §25.9). The handle was null in the statement that stored it.
+- Fork: `{a, b} = v` sizes a class property by its own declaration (§10.7,
+  §23.9). A function of any class with the same name gave it another width.
+- Fork: `C#(T)::handle = new` from outside the class makes the object that the
+  specialization declares (§8.9, §8.25). The handle stayed null.
 - Clocking blocks honor event lists and guards. Edge-skewed output drives
   follow the original clock. Concurrent assertions can use a block or its
   sampled inputs as clocks (§14.3, §14.4, §16.13).

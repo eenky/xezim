@@ -3809,10 +3809,10 @@ impl Simulator {
         if let Some((b, spec, _)) = self.this_property_decl(var) {
             return Some((b, spec));
         }
-        let c = match self.class_of_var(var).or_else(|| {
+        let c = match self.class_of_variable(var).or_else(|| {
             resolved
                 .filter(|r| *r != var)
-                .and_then(|r| self.class_of_var(r))
+                .and_then(|r| self.class_of_variable(r))
         }) {
             Some(c) => c,
             None => {
@@ -3989,7 +3989,9 @@ impl Simulator {
         match &dest.kind {
             ExprKind::Ident(hh) if hh.path.len() == 1 => {
                 let n = &hh.path[0].name.name;
-                let dt = self.class_of_var(n);
+                // §23.9: a `$cast` operand is a variable, which hides a class
+                // of the same name.
+                let dt = self.class_of_variable(n);
                 // A class without parameters, a type parameter or an
                 // already-specialized spelling keeps the caller's handling.
                 if let Some(c) = &dt {

@@ -6288,6 +6288,8 @@ impl Simulator {
             }
             // §3.14.3: a `1step` delay value, one global tick (#615).
             n if n == super::elaborate::ONE_STEP_DELAY => Value::from_f64(1.0),
+            // §3.14.3: the ticks of a delay that carries its scope's precision.
+            n if n == super::elaborate::SCOPED_DELAY && args.len() == 2 => self.eval_expr(&args[1]),
             "$isunknown" => {
                 let v = args
                     .first()

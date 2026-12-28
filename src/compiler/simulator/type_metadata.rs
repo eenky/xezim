@@ -1268,6 +1268,13 @@ impl Simulator {
         if self.module.classes.contains_key(vname) {
             return Some(vname.to_string());
         }
+        self.class_of_variable(vname)
+    }
+
+    /// The class of the VARIABLE `vname`, for callers that know the name is
+    /// not a class scope prefix. §23.9: a variable hides a class of the same
+    /// name declared in an enclosing scope.
+    pub(super) fn class_of_variable(&self, vname: &str) -> Option<String> {
         // Frame-local overlay first (see local_type_stack): the innermost
         // live frame's declaration wins over the shared global map.
         if let Some(c) = self.local_class_type_of(vname) {

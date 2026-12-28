@@ -756,6 +756,29 @@ impl Simulator {
                         }
                     }
                 }
+                // §8.6, §23.9: in a method, a bare name is a property of the
+                // class before it is anything of the design. The flat tables
+                // below also hold the return variable of every function, so a
+                // property that shares its name with a function of any class
+                // took that function's width, and `{first, depth} = v` spread
+                // the bits over the wrong parts.
+                // The class context comes second, for a static method.
+                if is_ambiguous_leaf && h.root.is_none() && !self.module.classes.is_empty() {
+                    let leaf = h.path[0].name.name.as_str();
+                    let of_object = self
+                        .this_stack
+                        .last()
+                        .copied()
+                        .flatten()
+                        .and_then(|handle| self.heap_prop_width(handle, leaf));
+                    let of_class = || {
+                        let class = self.class_context_stack.last()?.as_deref()?;
+                        self.class_prop_width_impl(class, None, leaf)
+                    };
+                    if let Some(w) = of_object.or_else(of_class).filter(|w| *w > 0) {
+                        return w;
+                    }
+                }
                 // §10.4.2/§6.12.2: a MULTI-SEGMENT path rooted at a class
                 // object — a handle variable (`h.prop`) or a class name
                 // (`C::prop`, flattened by elaboration into a 2-segment
