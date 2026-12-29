@@ -55,6 +55,49 @@ fn concat_into_properties() {
     run("concat_into_properties.sv", 2);
 }
 
+/// §9.4.2, §4.4.2: a process parked on `@(...)` sees the edges that a fork
+/// child, a `#0` continuation or a resumed `wait` makes late in a time step.
+/// One run per case: other activity in the step would hide a missing pass.
+#[test]
+fn late_edge_waiters() {
+    let source = fixture("late_edge_waiters.sv");
+    let cases = [
+        "NET_POSEDGE",
+        "NET_NEGEDGE",
+        "NET_CHANGE",
+        "VARIABLE",
+        "SHORT_PULSE",
+        "ZERO_DELAY",
+        "WAIT_RESUMED",
+        "BIT_SELECT",
+        "WIDE",
+        "IFF",
+        "EXPRESSION",
+        "IN_TASK",
+        "CHAIN",
+        "REGISTER",
+        "ZERO_DELAY_NET",
+        "WAIT_CHAIN",
+        "WAIT_CHAIN_NET",
+        "ZERO_DELAY_PULSE",
+        "CHILD_NBA",
+        "COMB",
+        "NAMED_EVENT",
+        "VIRTUAL_INTERFACE",
+        "BEFORE_NBA",
+        "WAIT_BEFORE_NBA",
+        "EDGE_BLOCK",
+        "EDGE_BLOCK_WAIT",
+        "EDGE_BLOCK_PULSE",
+    ];
+    assert_eq!(source.matches("\n`elsif ").count() + 1, cases.len());
+    for case in cases {
+        let sim = simulate(&format!("`define {case}\n{source}"), 1_000_000).expect(case);
+        let messages: Vec<String> = sim.output.iter().map(|o| o.message.clone()).collect();
+        assert_eq!(messages, ["PASS 5 edges"], "{case}");
+    }
+}
+
 /// A UVM register model with front-door writes, reads, prediction and update.
 #[test]
 fn uvm_register_model() {
