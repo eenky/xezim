@@ -23,6 +23,9 @@ and are fixed upstream in 0.11.8; `new_into_elements` keeps them fixed here.
 `xezim-core`, a second repository upstream, is the directory `xezim-core/`
 here, so that a fix in both halves is one commit.
 
+The CI runs on Linux only: upstream's macOS job is removed, because we do not use
+macOS. Leave it out when a sync brings it back.
+
 ## Build
 
 ```bash

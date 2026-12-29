@@ -77,7 +77,7 @@ cargo test --features jit --test <suite> <name>  # with the native backend
   directory while a suite runs from it; use a separate `CARGO_TARGET_DIR` for
   experiments.
 - CI runs the full default suite, two JIT smoke tests and the DPI tests on the
-  nested-scheduler fallback and on macOS (`.github/workflows/test.yml`), plus
+  nested-scheduler fallback (`.github/workflows/test.yml`), plus
   an MSRV build (`msrv.yml`). The full JIT regression is manual
   (`cargo test --features jit`); JIT execution is switched on at run time
   with `XEZIM_JIT=1`.
