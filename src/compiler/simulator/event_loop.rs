@@ -458,12 +458,19 @@ impl Simulator {
                 self.settle_combinatorial();
             }
             self.drain_active_delayed_updates();
+            // §4.4.2: the edges of this round wake their blocks and processes
+            // in the Active region, before the next round can undo them.
+            if !self.inactive_queue.is_empty() {
+                self.drain_edge_exec_rescan();
+                self.wake_waiters_of_late_writes();
+            }
         }
         self.in_edge_cont = __prev_edge_cont;
         // Re-detect the recorded positions NOW, against the still-pre-write
         // prev — before any snapshot can erase them. No-op when nothing was
         // recorded.
         self.drain_edge_exec_rescan();
+        self.wake_waiters_of_late_writes();
     }
     /// §9.3.2, §4.4.2: run the processes queued for the current time slot
     /// INLINE, before the caller commits the NBA region. A process an edge
@@ -495,6 +502,46 @@ impl Simulator {
         }
         self.in_edge_cont = prev;
         self.drain_edge_exec_rescan();
+        self.wake_waiters_of_late_writes();
+    }
+
+    /// §9.4.2, §4.4.2: wake the processes parked on `@(...)` whose signals
+    /// the Active or `#0` work just run has written. `drain_edge_exec_rescan`
+    /// looks only at signals with an edge block in the static table. A signal
+    /// that nothing but parked processes watch (an `always` that delays is
+    /// one) has no entry there, so without this pass its waiters slept until
+    /// the next edge pass: after this slot's NBAs, in a later slot, or never
+    /// when the pulse was over by then.
+    fn wake_waiters_of_late_writes(&mut self) {
+        if !self.finished && self.event_waiters.any_due(self.waiter_index_on) {
+            self.check_edges_inner(Some(&[]), false);
+            self.drain_edge_exec_rescan();
+        }
+    }
+
+    /// §9.4.3, §4.4.2: the `wait`s that are true now resume in this Active
+    /// region, and so does what their writes wake: the caller may commit the
+    /// NBAs or end the slot next. Returns whether the check settled writes
+    /// that were pending before it.
+    fn resume_true_waits_now(&mut self) -> bool {
+        let dirty = self.dirty_any;
+        let resumed = self.promote_true_ungated_waiters();
+        if resumed {
+            let prev = std::mem::replace(&mut self.in_edge_cont, true);
+            self.drain_condition_waiters(true, false);
+            self.in_edge_cont = prev;
+        }
+        let settled = dirty && !self.dirty_any;
+        if resumed && !self.finished {
+            if self.dirty_any {
+                let prev = std::mem::replace(&mut self.in_edge_cont, true);
+                self.settle_combinatorial();
+                self.in_edge_cont = prev;
+            }
+            self.drain_edge_exec_rescan();
+            self.wake_waiters_of_late_writes();
+        }
+        settled
     }
 
     /// Only the top-level scheduler runs Active work inline before the NBAs.
@@ -605,14 +652,7 @@ impl Simulator {
             // apply_nba below — after the snapshot — so their edges stay
             // detectable; `in_edge_cont` records its blocking signal writes
             // for the §9.2 rescan drain.
-            let dirty_before_waiters = self.dirty_any;
-            if self.promote_true_ungated_waiters() {
-                let __prev_edge_cont = self.in_edge_cont;
-                self.in_edge_cont = true;
-                self.drain_condition_waiters(true, false);
-                self.in_edge_cont = __prev_edge_cont;
-            }
-            waiter_settle_unseen |= dirty_before_waiters && !self.dirty_any;
+            waiter_settle_unseen |= self.resume_true_waits_now();
             if self.nba_fast.is_empty()
                 && self.nba_queue.is_empty()
                 && self.packed_nba.is_empty()
@@ -2682,14 +2722,9 @@ impl Simulator {
                 }
                 // §9.7.4: a `wait` the edge's processes made true resumes in this
                 // Active region too, before the NBAs commit (as in the cascade).
-                if self.promote_true_ungated_waiters() {
-                    let prev = self.in_edge_cont;
-                    self.in_edge_cont = true;
-                    self.drain_condition_waiters(true, false);
-                    self.in_edge_cont = prev;
-                    if self.finished {
-                        return;
-                    }
+                self.resume_true_waits_now();
+                if self.finished {
+                    return;
                 }
             }
         }

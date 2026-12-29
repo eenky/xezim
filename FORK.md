@@ -14,6 +14,7 @@ The version is the upstream one plus `+xez.N`: `xezim --version`.
 | An object made after a method returned a virtual interface was lost | `create` after `uvm_config_db#(virtual ...)::get` gave null | `virtual_interface_return_then_new` |
 | `C#(T)::handle = new` from outside the class left the handle null | parameterized singletons | `new_into_static_specialization` |
 | A delay in a package rounded to the precision of the module that ran it | bus timing written in `ps` in a package lasted whole nanoseconds | `package_delay_precision` |
+| A process waiting at `@(...)` missed an edge made late in a time step by a fork child, `#0` or a resumed `wait` | a checker with a delay in its `always` reported nothing | `late_edge_waiters` |
 | `{first, depth} = v` gave properties the wrong bits when any class has functions with those names | coverage counted too often | `concat_into_properties` |
 
 `new` into array elements and string queues inside maps were broken in 0.11.7

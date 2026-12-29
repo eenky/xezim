@@ -142,6 +142,15 @@ impl EventWaiters {
         self.entries.is_empty()
     }
 
+    /// Whether the next drain would examine a waiter: one whose signal was
+    /// written since the last drain, or one that every drain examines
+    /// (all of them with the index off).
+    #[inline]
+    pub(super) fn any_due(&self, index_on: bool) -> bool {
+        !self.entries.is_empty()
+            && (!self.dirty.is_empty() || !self.cons.is_empty() || self.scan_all || !index_on)
+    }
+
     #[inline]
     pub(super) fn len(&self) -> usize {
         self.entries.len()

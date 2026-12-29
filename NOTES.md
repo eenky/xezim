@@ -8,6 +8,14 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
 
 ### Unreleased
 
+- **Correctness** — Fork: a process parked on `@(...)` wakes at the edges that
+  a fork child, a `#0` continuation or a resumed `wait` makes late in a time
+  step (§9.4.2, §4.4.2). The step looked again only for signals that an edge
+  block watches. An `always` that delays, or `@(...)` in an initial block or a
+  task, woke in a later step, or never after a short pulse. Edge blocks also
+  see the edges a resumed `wait` makes at the end of a step, and a pulse from
+  one `#0` round to the next.
+
 - **Performance** — Bytecode handles more class struct copies, indexed packed fields, dynamic
   array allocation, queue appends and package array accesses. Compiled
   `foreach` respects descending class array bounds (§12.7.3). Scalar
