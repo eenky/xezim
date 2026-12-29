@@ -37,7 +37,8 @@ With 8 GB of memory or less, `XEZ_LOW_MEMORY=1` uses less at some cost in speed.
 2. Put the design in `tests/fixtures/xez/` and its test in
    `tests/classes/xez_problems.rs`.
 3. Fix it, note it in `NOTES.md` with `Fork:` and in the table above, and raise
-   `+xez.N` in `Cargo.toml`.
+   `+xez.N` in `Cargo.toml`, `xezim-core/Cargo.toml` and
+   `xezim-core/xezim-parser/Cargo.toml`, which must agree.
 4. `cargo test --release --test classes xez_problems`, then our testbenches.
 
 ## Take a newer upstream
