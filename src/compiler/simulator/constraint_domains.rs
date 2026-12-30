@@ -3005,8 +3005,14 @@ impl Simulator {
                         return true;
                     }
                     // A rand COLLECTION element (`q[0] == 8'd99`).
-                    let lk = self.coll_elem_expr_key(left);
-                    let rk = self.coll_elem_expr_key(right);
+                    // §18.3: one of a state collection (`gap + offset ==
+                    // limit[k]`, `limit` not rand) is never assigned.
+                    let lk = self
+                        .coll_elem_expr_key(left)
+                        .filter(|k| self.coll_key_is_rand(handle, k));
+                    let rk = self
+                        .coll_elem_expr_key(right)
+                        .filter(|k| self.coll_key_is_rand(handle, k));
                     if lk.is_some() != rk.is_some() {
                         let (key, other) = if let Some(k) = lk {
                             (k, right)

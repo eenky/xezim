@@ -1892,6 +1892,116 @@ impl Simulator {
         (covered, shape.2)
     }
 
+    /// Every bin of an instance with its hit count, for the coverage database
+    /// (§19.5, §19.5.3, §19.6): explicit and automatic bins of coverpoints
+    /// (`cp.auto[k]`), bins of cross bodies and automatic cross bins
+    /// (`x.<b1,b2>`), 0 for a bin that was never hit. An item with more than
+    /// `CG_DB_BINS` bins lists only those that were hit.
+    pub(super) fn cg_database_bins(
+        &self,
+        inst: &CovergroupInstance,
+    ) -> std::collections::BTreeMap<String, u64> {
+        const CG_DB_BINS: usize = 4096;
+        let mut out: std::collections::BTreeMap<String, u64> = inst
+            .bin_hits
+            .iter()
+            .chain(inst.cross_bin_hits.iter())
+            .map(|(k, &n)| (k.clone(), n))
+            .collect();
+        let insts = [inst];
+        let Some(def) = self.cg_bound_definition(&inst.cg_name, &insts) else {
+            return out;
+        };
+        let scope = Self::cg_bin_scope(inst);
+        for item in &def.items {
+            match item {
+                CovergroupItem::Coverpoint(cp) => {
+                    let name = Self::cg_point_name(cp);
+                    let shape = self.cg_point_shape(def, cp, &insts, None);
+                    let hits = Self::cg_shape_hits(&name, &shape, &insts);
+                    for (b, n) in shape.bins.iter().zip(hits) {
+                        if n > 0 || shape.bins.len() <= CG_DB_BINS {
+                            let key = b
+                                .key
+                                .clone()
+                                .unwrap_or_else(|| format!("{name}.{}", b.name));
+                            out.entry(key).or_insert(n);
+                        }
+                    }
+                }
+                CovergroupItem::Cross(cr) => {
+                    self.cg_database_cross_bins(def, cr, inst, &scope, CG_DB_BINS, &mut out)
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// The bins of one cross for `cg_database_bins`.
+    fn cg_database_cross_bins(
+        &self,
+        def: &crate::ast::decl::CovergroupDeclaration,
+        cr: &crate::ast::decl::Cross,
+        inst: &CovergroupInstance,
+        ctor: &[(String, Value)],
+        limit: usize,
+        out: &mut std::collections::BTreeMap<String, u64>,
+    ) {
+        let cr_name = Self::cg_cross_name(cr);
+        for b in &cr.bins {
+            if matches!(b.kind, crate::ast::decl::CoverBinKind::Bins) {
+                out.entry(format!("{cr_name}.{}", b.name.name)).or_insert(0);
+            }
+        }
+        let axes: Vec<CrossAxis> = cr
+            .items
+            .iter()
+            .map(|it| self.cg_cross_axis(def, &it.name, &[inst], None))
+            .collect();
+        let mut hits: HashMap<Vec<usize>, u64> = HashMap::default();
+        for (t, &c) in inst.cross_hits.get(&cr_name).into_iter().flatten() {
+            for prod in Self::cg_tuple_products(&axes, t) {
+                *hits.entry(prod).or_insert(0) += c;
+            }
+        }
+        let n_prod = axes
+            .iter()
+            .fold(1usize, |t, a| t.saturating_mul(a.shape.bins.len()));
+        if n_prod > 0 && n_prod <= limit {
+            for mut k in 0..n_prod {
+                let mut prod = vec![0; axes.len()];
+                for (p, a) in prod.iter_mut().zip(&axes).rev() {
+                    *p = k % a.shape.bins.len();
+                    k /= a.shape.bins.len();
+                }
+                hits.entry(prod).or_insert(0);
+            }
+        }
+        // The bin's own part of `cp.bin[3]`, or `auto[3]`.
+        let label = |it: &crate::ast::Identifier, b: &CgBin| match &b.key {
+            Some(key) => key
+                .strip_prefix(&format!("{}.", it.name))
+                .unwrap_or(key)
+                .to_string(),
+            None => b.name.clone(),
+        };
+        for (prod, n) in hits {
+            if !matches!(
+                self.cg_cross_owner(cr, &axes, &prod, ctor, None),
+                CrossOwner::Auto
+            ) {
+                continue;
+            }
+            let labels: Vec<String> = prod
+                .iter()
+                .zip(axes.iter().zip(&cr.items))
+                .map(|(&k, (a, it))| label(it, &a.shape.bins[k]))
+                .collect();
+            out.insert(format!("{cr_name}.<{}>", labels.join(",")), n);
+        }
+    }
+
     /// Covered and total bins, and the weight, of ONE coverpoint or cross.
     pub(super) fn cg_named_item_counts(
         &self,

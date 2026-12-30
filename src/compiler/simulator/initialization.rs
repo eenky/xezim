@@ -6353,6 +6353,7 @@ impl Simulator {
             colliding_static_colls_ready: false,
             rng: SvRng::from_seed(SvRng::DEFAULT_SEED),
             proc_rng: HashMap::default(),
+            static_processes: HashMap::default(),
             obj_rng: HashMap::default(),
             obj_rng_stack: Vec::new(),
             rand_receiver: None,

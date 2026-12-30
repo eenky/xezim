@@ -3393,6 +3393,9 @@ pub struct Simulator {
     /// Static streams are materialized on demand. Fork children receive
     /// a seed from their parent at creation.
     proc_rng: HashMap<usize, SvRng>,
+    /// §18.14.1: how many static processes of each kind every instance has
+    /// had, for `SvRng::static_stream`. Only setup counts.
+    static_processes: HashMap<(String, u8), usize>,
     /// §18.14.1/§18.14.2 per-OBJECT random stream, keyed by class handle.
     /// Populated lazily by `obj.srandom(seed)` / `obj.set_randstate(s)` /
     /// `obj.get_randstate()`; `randomize()` on such an object draws from it, so

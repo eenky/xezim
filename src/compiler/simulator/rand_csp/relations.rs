@@ -25,7 +25,7 @@ impl Simulator {
         }
         let ph = format!("__xz_dyn_ix{depth}");
         let mut body = e.clone();
-        let (idx, dom) = self.csp_take_dyn_select(csp, &mut body, env, &ph)?;
+        let (idx, dom) = self.csp_take_dyn_select(csp, &mut body, env, &ph, false)?;
         if dom.is_empty() || dom.len() > 256 {
             return None;
         }
@@ -33,6 +33,133 @@ impl Simulator {
         let out = self.csp_dyn_cases(csp, e, &body, idx, &dom, &ph, env, neg);
         CSP_DYN_DEPTH.with(|c| c.set(depth));
         out
+    }
+
+    /// §18.3: the same split for a relation that reads an element of an array
+    /// of the state (not `rand`) at a random index, `gap + offset <
+    /// limit[word]`. Left to the evaluator, the relation was judged only once
+    /// every variable was fixed, and an `offset` drawn from the whole range of
+    /// its type never met it: randomize() failed, or a `dist` item that leads
+    /// there never came up. Only for a relation that no other form fits, and
+    /// only when it becomes linear with the index known.
+    pub(super) fn csp_state_expand(
+        &mut self,
+        csp: &mut Csp,
+        e: &Expression,
+        env: &Env,
+        neg: bool,
+    ) -> Option<Node> {
+        let depth = CSP_DYN_DEPTH.with(|c| c.get());
+        if depth >= 2 {
+            return None;
+        }
+        let ph = format!("__xz_dyn_ix{depth}");
+        let mut body = e.clone();
+        let (idx, dom) = self.csp_take_dyn_select(csp, &mut body, env, &ph, true)?;
+        if dom.is_empty() || dom.len() > 256 {
+            return None;
+        }
+        CSP_DYN_DEPTH.with(|c| c.set(depth + 1));
+        let mut first = env.clone();
+        first
+            .binds
+            .push((ph.clone(), Self::signed_loop_val(dom[0])));
+        let out = match self.csp_bool(csp, &body, &first, neg) {
+            None | Some(Node::Eval { .. } | Node::Fun { .. }) => None,
+            Some(_) => self.csp_dyn_cases(csp, e, &body, idx, &dom, &ph, env, neg),
+        };
+        CSP_DYN_DEPTH.with(|c| c.set(depth));
+        out
+    }
+
+    /// Whether a relation has a lone variable on one side and nothing but an
+    /// array element on the other.
+    pub(super) fn csp_table_lookup(
+        &mut self,
+        csp: &Csp,
+        left: &Expression,
+        right: &Expression,
+        env: &Env,
+    ) -> bool {
+        let element = |e: &Expression| match &Self::unparen(e).kind {
+            ExprKind::Index { .. } => true,
+            ExprKind::Ident(h) => h.path.last().is_some_and(|s| !s.selects.is_empty()),
+            _ => false,
+        };
+        (element(right) && matches!(self.csp_ae(csp, left, env), Some(Ae::Var(..))))
+            || (element(left) && matches!(self.csp_ae(csp, right, env), Some(Ae::Var(..))))
+    }
+
+    /// The positions of dimension `dim` of the state array `base`, for
+    /// `csp_state_expand`: the indices of a fixed or dynamic array or a
+    /// queue, the keys of an associative array with an integral index.
+    fn csp_state_domain(
+        &self,
+        csp: &Csp,
+        mut base: &Expression,
+        mut dim: usize,
+        env: &Env,
+    ) -> Option<Vec<i64>> {
+        if !self.csp_free(csp, base, env) {
+            return None;
+        }
+        // `limit[mode][word]`: the rows are known, `word` is asked for.
+        while let ExprKind::Index { expr, .. } = &base.kind {
+            base = expr;
+            dim += 1;
+        }
+        let keys = |name: &str| -> Option<Vec<i64>> {
+            if dim > 0 {
+                return None;
+            }
+            self.assoc_top_level_keys(name)
+                .iter()
+                .map(|k| k.parse().ok())
+                .collect()
+        };
+        let labels = |&(lo, hi): &(i64, i64)| (hi - lo < 4096).then(|| (lo..=hi).collect());
+        if csp.scope.is_some() {
+            let ExprKind::Ident(h) = &base.kind else {
+                return None;
+            };
+            let mut name = self.resolve_hier_name(h).into_owned();
+            if let Some(local) = self.dyn_name_lookup(&name) {
+                name = local.to_string();
+            }
+            if self.is_associative_array(&name) {
+                return keys(&name);
+            }
+            if self.foreach_dims(&name).is_none()
+                && let Some(scoped) = self.hint_scoped(&name)
+            {
+                name = scoped;
+            }
+            return labels(self.foreach_dims(&name)?.get(dim)?);
+        }
+        let name = match &base.kind {
+            ExprKind::Ident(h) => h.path.last()?.name.name.clone(),
+            ExprKind::MemberAccess(m) => m.member.name.clone(),
+            _ => return None,
+        };
+        if dim == 0
+            && let Some(found) = self.csp_foreach_indices(csp, base, Some(&name))
+        {
+            return Some(found);
+        }
+        let (owner, name) = if Self::foreach_plain_member(base) {
+            (csp.handle, name)
+        } else {
+            self.csp_resolve_member_owner(csp.handle, base)?
+        };
+        let stored = format!("{owner}#{name}");
+        if self.is_associative_array(&stored) {
+            return keys(&stored);
+        }
+        let dims = match self.fixed_foreach_dims(owner, &name) {
+            Some((dims, _)) if dims.len() > dim => dims,
+            _ => self.foreach_dims(&stored)?,
+        };
+        labels(dims.get(dim)?)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -139,20 +266,48 @@ impl Simulator {
     /// The first select in `e` (outermost first) whose index reads solver
     /// variables and names an element of a solver array or a bit of a
     /// solver variable; its index is replaced in place by the identifier
-    /// `ph`. Returns that index and the positions the select can name.
+    /// `ph`. Returns that index and the positions the select can name. With
+    /// `state`, the select names an element of an array that is not random.
     fn csp_take_dyn_select(
         &mut self,
         csp: &Csp,
         e: &mut Expression,
         env: &Env,
         ph: &str,
+        state: bool,
     ) -> Option<(Expression, Vec<i64>)> {
+        let mut at = 0;
         let hit = match &e.kind {
             ExprKind::Index { expr, index } if !self.csp_free(csp, index, env) => {
-                self.csp_dyn_domain(csp, expr, env)
+                if state {
+                    self.csp_state_domain(csp, expr, 0, env)
+                } else {
+                    self.csp_dyn_domain(csp, expr, env)
+                }
+            }
+            // An element of a state array of any number of dimensions: the
+            // first index that is not known, of `limit[mode][word]`.
+            ExprKind::Ident(h)
+                if state
+                    && h.root.is_none()
+                    && h.path.last().is_some_and(|s| !s.selects.is_empty())
+                    && h.path[..h.path.len() - 1]
+                        .iter()
+                        .all(|s| s.selects.is_empty()) =>
+            {
+                let selects = &h.path.last().unwrap().selects;
+                let dim = selects.iter().position(|x| !self.csp_free(csp, x, env));
+                dim.and_then(|dim| {
+                    let mut bh = h.clone();
+                    bh.path.last_mut().unwrap().selects.clear();
+                    let base = Expression::new(ExprKind::Ident(Box::new(*bh)), e.span);
+                    at = dim;
+                    self.csp_state_domain(csp, &base, dim, env)
+                })
             }
             ExprKind::Ident(h)
-                if h.root.is_none()
+                if !state
+                    && h.root.is_none()
                     && h.path.last().is_some_and(|s| s.selects.len() == 1)
                     && h.path[..h.path.len() - 1]
                         .iter()
@@ -189,7 +344,7 @@ impl Simulator {
                 ExprKind::Ident(h) => {
                     h.cached_signal_id.set(None);
                     h.cached_resolved_name = crate::ast::cache::NameCache::new();
-                    std::mem::replace(&mut h.path.last_mut().unwrap().selects[0], ph)
+                    std::mem::replace(&mut h.path.last_mut().unwrap().selects[at], ph)
                 }
                 _ => return None,
             };
@@ -198,23 +353,23 @@ impl Simulator {
         }
         let found = match &mut e.kind {
             ExprKind::Unary { operand, .. } | ExprKind::Paren(operand) => {
-                self.csp_take_dyn_select(csp, operand, env, ph)
+                self.csp_take_dyn_select(csp, operand, env, ph, state)
             }
             ExprKind::Binary { left, right, .. } | ExprKind::Range(left, right) => self
-                .csp_take_dyn_select(csp, left, env, ph)
-                .or_else(|| self.csp_take_dyn_select(csp, right, env, ph)),
+                .csp_take_dyn_select(csp, left, env, ph, state)
+                .or_else(|| self.csp_take_dyn_select(csp, right, env, ph, state)),
             ExprKind::Conditional {
                 condition,
                 then_expr,
                 else_expr,
             } => self
-                .csp_take_dyn_select(csp, condition, env, ph)
-                .or_else(|| self.csp_take_dyn_select(csp, then_expr, env, ph))
-                .or_else(|| self.csp_take_dyn_select(csp, else_expr, env, ph)),
+                .csp_take_dyn_select(csp, condition, env, ph, state)
+                .or_else(|| self.csp_take_dyn_select(csp, then_expr, env, ph, state))
+                .or_else(|| self.csp_take_dyn_select(csp, else_expr, env, ph, state)),
             ExprKind::Concatenation(xs) => {
                 let mut r = None;
                 for x in xs {
-                    r = self.csp_take_dyn_select(csp, x, env, ph);
+                    r = self.csp_take_dyn_select(csp, x, env, ph, state);
                     if r.is_some() {
                         break;
                     }
@@ -224,32 +379,35 @@ impl Simulator {
             ExprKind::SystemCall(bx_system_call) => {let xs = &mut bx_system_call.args;
                 let mut r = None;
                 for x in xs {
-                    r = self.csp_take_dyn_select(csp, x, env, ph);
+                    r = self.csp_take_dyn_select(csp, x, env, ph, state);
                     if r.is_some() {
                         break;
                     }
                 }
                 r
-             }
-            ExprKind::Inside(bx_inside) => {let (expr, ranges) = (&mut bx_inside.expr, &mut bx_inside.ranges);
-                let mut r = self.csp_take_dyn_select(csp, expr, env, ph);
+            }
+            ExprKind::Inside(bx_inside) => {
+                let (expr, ranges) = (&mut bx_inside.expr, &mut bx_inside.ranges);
+                let mut r = self.csp_take_dyn_select(csp, expr, env, ph, state);
                 for x in ranges {
                     if r.is_some() {
                         break;
                     }
-                    r = self.csp_take_dyn_select(csp, x, env, ph);
+                    r = self.csp_take_dyn_select(csp, x, env, ph, state);
                 }
                 r
             }
             ExprKind::Index { expr, index } => self
-                .csp_take_dyn_select(csp, expr, env, ph)
-                .or_else(|| self.csp_take_dyn_select(csp, index, env, ph)),
-            ExprKind::RangeSelect(bx_range_select) => {let expr = &mut bx_range_select.expr;
-                self.csp_take_dyn_select(csp, expr, env, ph)
-             },
-            ExprKind::MemberAccess(bx_member_access) => {let expr = &mut bx_member_access.expr;
-                self.csp_take_dyn_select(csp, expr, env, ph)
-             }
+                .csp_take_dyn_select(csp, expr, env, ph, state)
+                .or_else(|| self.csp_take_dyn_select(csp, index, env, ph, state)),
+            ExprKind::RangeSelect(bx_range_select) => {
+                let expr = &mut bx_range_select.expr;
+                self.csp_take_dyn_select(csp, expr, env, ph, state)
+            }
+            ExprKind::MemberAccess(bx_member_access) => {
+                let expr = &mut bx_member_access.expr;
+                self.csp_take_dyn_select(csp, expr, env, ph, state)
+            }
             _ => None,
         };
         if found.is_some() {
@@ -1504,7 +1662,27 @@ impl Simulator {
             None
         };
         let Some(a) = a else {
-            return self.csp_eval_node(csp, whole, env, neg);
+            // `offset + limit[word] inside {...}`: linear once `word` is known.
+            let set = ranges
+                .iter()
+                .map(|r| match r {
+                    ConstraintRange::Value(v) => v.clone(),
+                    ConstraintRange::Range { lo, hi } => Expression::new(
+                        ExprKind::Range(Box::new(lo.clone()), Box::new(hi.clone())),
+                        lo.span,
+                    ),
+                })
+                .collect();
+            let inside = Expression::new(
+                ExprKind::Inside(Box::new(InsideData {
+                    expr: Box::new(expr.clone()),
+                    ranges: set,
+                })),
+                expr.span,
+            );
+            return self
+                .csp_state_expand(csp, &inside, env, neg)
+                .or_else(|| self.csp_eval_node(csp, whole, env, neg));
         };
         let (w, s) = Self::csp_ws(&a);
         // §18.5.9: the items are constants the evaluator reads below, so an

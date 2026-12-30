@@ -1309,7 +1309,31 @@ impl Simulator {
                     if let Some(n) = self.csp_dyn_expand(csp, e, env, neg) {
                         return Some(n);
                     }
-                    self.csp_rel(csp, e, *op, left, right, env, neg)
+                    match self.csp_rel(csp, e, *op, left, right, env, neg)? {
+                        // An element with X or Z makes the relation X, which
+                        // is not true (§11.4.4). Known here, the position is
+                        // refuted at once.
+                        Node::Eval { .. }
+                            if CSP_DYN_DEPTH.with(|c| c.get()) > 0
+                                && !matches!(op, BinaryOp::CaseEq | BinaryOp::CaseNeq)
+                                && [left, right].into_iter().any(|x| {
+                                    self.csp_free(csp, x, env)
+                                        && self.csp_const_any(x, env).has_xz()
+                                }) =>
+                        {
+                            Some(Node::False)
+                        }
+                        // `Fun` computes a lone variable from the others,
+                        // which draws a wide one blindly in `o - limit[k] ==
+                        // p`; for `y == table[x]` it is the better form.
+                        n @ (Node::Eval { .. } | Node::Fun { .. })
+                            if !matches!(n, Node::Fun { .. })
+                                || !self.csp_table_lookup(csp, left, right, env) =>
+                        {
+                            Some(self.csp_state_expand(csp, e, env, neg).unwrap_or(n))
+                        }
+                        n => Some(n),
+                    }
                 }
                 _ => self
                     .csp_dyn_expand(csp, e, env, neg)

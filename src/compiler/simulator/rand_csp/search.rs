@@ -719,6 +719,11 @@ impl Simulator {
             probing: false,
         };
         let mut level_tries: u32 = 16;
+        // An early guess can leave no solution without any single constraint
+        // noticing, and long runs spend their budget proving that. After them
+        // come many short ones, each with other early guesses.
+        let short_run = (nvars as u64).clamp(50, 1000);
+        let mut short_runs = 0u64;
         loop {
             st.d.clone_from(&csp.dom0);
             st.trail.clear();
@@ -730,6 +735,13 @@ impl Simulator {
             let mut run = run_budget.min(budget);
             let r = self.csp_search(csp, &aux, &watch, &mut st, &mut run);
             budget -= run_budget.min(budget) - run;
+            if r.is_none() && short_runs == 0 && (budget == 0 || st.work >= WORK_BUDGET) {
+                budget = SHORT_RUNS_BUDGET;
+                st.work = 0;
+                short_runs = 1;
+                run_budget = short_run;
+                continue;
+            }
             match r {
                 Some(true) => break,
                 Some(false) if st.level_cut && budget > 0 && st.work < WORK_BUDGET => {
@@ -742,16 +754,33 @@ impl Simulator {
                     if std::env::var_os("XEZIM_RAND_DBG").is_some() {
                         eprintln!(
                             "[rand-dbg] joint solve gave up: nodes={} work={}",
-                            NODE_BUDGET - budget,
+                            NODE_BUDGET + SHORT_RUNS_BUDGET - budget,
                             st.work
                         );
                     }
                     return Err(CspOutcome::GaveUp);
                 }
+                None if short_runs > 0 => {
+                    short_runs += 1;
+                    run_budget = short_run * Self::luby(short_runs);
+                }
                 None => run_budget *= 2,
             }
         }
         Ok(st)
+    }
+
+    /// Term `i` (from 1) of the restart sequence 1 1 2 1 1 2 4 1 1 2 ... of
+    /// Luby, Sinclair and Zuckerman: mostly short runs, now and then a longer
+    /// one.
+    fn luby(mut i: u64) -> u64 {
+        loop {
+            let top = u64::BITS - i.leading_zeros();
+            if i == (1 << top) - 1 {
+                return 1 << (top - 1);
+            }
+            i -= (1 << (top - 1)) - 1;
+        }
     }
 
     /// Depth-first search: `Some(true)` solved (every domain fixed),

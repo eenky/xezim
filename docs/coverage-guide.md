@@ -419,19 +419,17 @@ The file for the [module example](#a-covergroup-in-a-module-sampled-on-a-clock):
 | `covergroups[].samples` | How many times the instance was sampled (sampling events plus `sample()` calls) |
 | `covergroups[].coverpoints` | Per coverpoint, the number of **distinct values** sampled (not bins) |
 | `covergroups[].crosses` | Per cross, the number of distinct value combinations sampled |
-| `covergroups[].bins` | Hit count per explicit bin, keyed `<coverpoint>.<bin>`, `<coverpoint>.<bin>[<value>]` for `name[]` array bins and `<coverpoint>.<bin>[<index>]` for `name[N]`, and per bin of a cross body, keyed `<cross>.<bin>`. Includes `default` and `illegal_bins` bins |
+| `covergroups[].bins` | Hit count of every bin, 0 for one that was never hit. Keys: `<coverpoint>.<bin>`, `<coverpoint>.<bin>[<value>]` for `name[]` array bins, `<coverpoint>.<bin>[<index>]` for `name[N]`, `<coverpoint>.auto[<index>]` for automatic bins, `<cross>.<bin>` for a bin of a cross body and `<cross>.<<bin>,<bin>>` for an automatic cross bin. Includes `default` and `illegal_bins` bins |
 | `code_coverage` | Only in a run that collects code coverage; see [The code coverage results](#the-code-coverage-results) |
 
 Things the file does not hold for functional coverage:
 
 - **Percentages.** Print them from the testbench with the
   [query functions](#query-functions), for example in a `final` block.
-- **Bins that were never hit.** `alu_cg` above has no `cp_op.logic_ops` entry.
-  Compare against the covergroup's source to find the holes.
-- Automatic bins, of a coverpoint or a cross.
+- The bins of an item (a coverpoint or a cross) that has more than 4096 of
+  them, except those that were hit.
 
-Key order in the objects can change from run to run. Compare files with
-`jq -S . xezim_cov.json`, not with a plain `diff`.
+The order of the entries is the same on every run.
 
 #### Assertion entries
 

@@ -4809,7 +4809,61 @@ impl Simulator {
     }
 
     pub(super) fn process_rng(&mut self, pid: usize) -> &mut SvRng {
-        self.proc_rng.entry(pid).or_insert_with(|| self.rng.process_stream(pid))
+        if !self.proc_rng.contains_key(&pid) {
+            let stream = self.first_process_stream(pid);
+            self.proc_rng.insert(pid, stream);
+        }
+        self.proc_rng.get_mut(&pid).unwrap()
+    }
+
+    /// The stream of a process that draws for the first time. One with
+    /// statements of its own got it when created (`seed_static_process`); the
+    /// many `always` blocks that run on demand are numbered here.
+    fn first_process_stream(&mut self, pid: usize) -> SvRng {
+        if self.in_pre_time0_init {
+            let scope = self.current_scope.clone();
+            return self.next_static_stream(&scope, StaticProcess::Variable);
+        }
+        match self.always_process_rank(pid) {
+            Some((scope, rank)) => self.rng.static_stream(&scope, StaticProcess::Always, rank),
+            None => self.rng.process_stream(pid),
+        }
+    }
+
+    /// §18.14.1: seed a new static process from its instance, before
+    /// scheduling can affect the order in which processes draw.
+    pub(super) fn seed_static_process(&mut self, pid: usize, scope: &str, kind: StaticProcess) {
+        let stream = self.next_static_stream(scope, kind);
+        self.proc_rng.insert(pid, stream);
+    }
+
+    fn next_static_stream(&mut self, scope: &str, kind: StaticProcess) -> SvRng {
+        let rank = self
+            .static_processes
+            .entry((scope.to_string(), kind as u8))
+            .or_insert(0);
+        *rank += 1;
+        self.rng.static_stream(scope, kind, *rank)
+    }
+
+    /// The instance of an `always` process, and how many of that instance
+    /// were created before it.
+    fn always_process_rank(&self, pid: usize) -> Option<(String, usize)> {
+        if !self.is_always_block_pid(pid) {
+            return None;
+        }
+        let comb = self
+            .comb_entries
+            .iter()
+            .filter_map(|e| Some((e.cold.always_pid?, e.cold.rhs_time_scope.as_deref()?)));
+        let edge = self.edge_blocks.iter().enumerate().map(|(bi, b)| {
+            let scope = self.edge_block_scope.get(bi).and_then(|s| s.as_deref());
+            (b.pid, scope.unwrap_or(""))
+        });
+        let all: Vec<(usize, &str)> = comb.chain(edge).collect();
+        let scope = all.iter().find(|x| x.0 == pid)?.1;
+        let rank = all.iter().filter(|x| x.0 < pid && x.1 == scope).count();
+        Some((scope.to_string(), rank))
     }
 
     /// §18.5.4, §18.13: the `dist` schedules of an object are dealt from its

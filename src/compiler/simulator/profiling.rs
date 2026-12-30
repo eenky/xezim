@@ -4766,7 +4766,8 @@ impl Simulator {
                 json_escape(&inst.cg_name),
                 inst.sample_count
             ));
-            let mut cp_iter = inst.point_hits.iter().peekable();
+            let points: std::collections::BTreeMap<_, _> = inst.point_hits.iter().collect();
+            let mut cp_iter = points.iter().peekable();
             while let Some((name, set)) = cp_iter.next() {
                 json.push_str(&format!(
                     "\"{}\": {}{}",
@@ -4776,7 +4777,8 @@ impl Simulator {
                 ));
             }
             json.push_str("}, \"crosses\": {");
-            let mut cr_iter = inst.cross_hits.iter().peekable();
+            let crosses: std::collections::BTreeMap<_, _> = inst.cross_hits.iter().collect();
+            let mut cr_iter = crosses.iter().peekable();
             while let Some((name, set)) = cr_iter.next() {
                 json.push_str(&format!(
                     "\"{}\": {}{}",
@@ -4785,14 +4787,11 @@ impl Simulator {
                     if cr_iter.peek().is_some() { ", " } else { "" }
                 ));
             }
-            // LRM §19.5 per-explicit-bin hit counts. Empty for coverpoints
-            // that didn't declare bins.
+            // LRM §19.5 hit counts of every bin, automatic and unhit ones
+            // too, in the order of their names.
             json.push_str("}, \"bins\": {");
-            let mut b_iter = inst
-                .bin_hits
-                .iter()
-                .chain(inst.cross_bin_hits.iter())
-                .peekable();
+            let bins = self.cg_database_bins(inst);
+            let mut b_iter = bins.iter().peekable();
             while let Some((name, count)) = b_iter.next() {
                 json.push_str(&format!(
                     "\"{}\": {}{}",
