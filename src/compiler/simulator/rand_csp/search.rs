@@ -720,8 +720,9 @@ impl Simulator {
         };
         let mut level_tries: u32 = 16;
         // An early guess can leave no solution without any single constraint
-        // noticing, and long runs spend their budget proving that. After them
-        // come many short ones, each with other early guesses.
+        // noticing, and long runs spend their nodes proving that. If they use
+        // up the nodes but not the work, many short runs follow, each with
+        // other early guesses.
         let short_run = (nvars as u64).clamp(50, 1000);
         let mut short_runs = 0u64;
         loop {
@@ -735,9 +736,8 @@ impl Simulator {
             let mut run = run_budget.min(budget);
             let r = self.csp_search(csp, &aux, &watch, &mut st, &mut run);
             budget -= run_budget.min(budget) - run;
-            if r.is_none() && short_runs == 0 && (budget == 0 || st.work >= WORK_BUDGET) {
+            if r.is_none() && short_runs == 0 && budget == 0 && st.work < WORK_BUDGET {
                 budget = SHORT_RUNS_BUDGET;
-                st.work = 0;
                 short_runs = 1;
                 run_budget = short_run;
                 continue;
@@ -754,7 +754,7 @@ impl Simulator {
                     if std::env::var_os("XEZIM_RAND_DBG").is_some() {
                         eprintln!(
                             "[rand-dbg] joint solve gave up: nodes={} work={}",
-                            NODE_BUDGET + SHORT_RUNS_BUDGET - budget,
+                            NODE_BUDGET + if short_runs > 0 { SHORT_RUNS_BUDGET } else { 0 } - budget,
                             st.work
                         );
                     }
