@@ -563,7 +563,7 @@ impl Simulator {
 
     /// Active rand members of a child object. A caller's member-subset list
     /// applies only to the parent, not to the recursively randomized child.
-    fn active_child_rand_members(&self, handle: usize) -> Vec<String> {
+    pub(super) fn active_child_rand_members(&self, handle: usize) -> Vec<String> {
         let mut out = Vec::new();
         let disabled = self.rand_mode_disabled.get(&handle);
         if disabled.is_some_and(|d| d.contains("*")) {

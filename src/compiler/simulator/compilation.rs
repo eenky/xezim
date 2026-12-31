@@ -53,7 +53,9 @@ impl Simulator {
             let ib = self.cov_initial(ib);
             let pid = self.next_pid;
             self.next_pid += 1;
-            self.process_origin.insert(pid, (ib.stmt.span, "initial block"));
+            self.seed_static_process(pid, &ib.scope, StaticProcess::Initial);
+            self.process_origin
+                .insert(pid, (ib.stmt.span, "initial block"));
             if !ib.scope.is_empty() {
                 self.process_scope_hint.insert(pid, ib.scope);
             }
@@ -2346,6 +2348,7 @@ impl Simulator {
                         // blocking assignment. The periodic toggles stay fast.
                         let pid = self.next_pid;
                         self.next_pid += 1;
+                        self.seed_static_process(pid, &scope, StaticProcess::Initial);
                         if !scope.is_empty() {
                             self.process_scope_hint.insert(pid, scope);
                         }
@@ -2422,6 +2425,7 @@ impl Simulator {
             }
             let pid = self.next_pid;
             self.next_pid += 1;
+            self.seed_static_process(pid, &scope, StaticProcess::Initial);
             if !is_blocking {
                 self.t0_timing_free.insert(pid);
             }

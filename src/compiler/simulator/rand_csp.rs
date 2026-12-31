@@ -96,6 +96,8 @@ type Dom = Vec<(i128, i128)>;
 
 /// Search budget: decisions plus backtracks, over every restart.
 const NODE_BUDGET: u64 = 40_000;
+/// More decisions, in many short runs, before a solve gives up.
+const SHORT_RUNS_BUDGET: u64 = 40_000;
 /// Constraint executions allowed in one solve (propagation work).
 const WORK_BUDGET: u64 = 1_000_000;
 /// Propagation work allowed for weighing values of condition variables.

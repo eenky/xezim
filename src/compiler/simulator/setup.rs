@@ -338,6 +338,7 @@ impl Simulator {
                 };
                 let pid = self.next_pid;
                 self.next_pid += 1;
+                self.seed_static_process(pid, &fb.scope, StaticProcess::Final);
                 // §9.2.3, §21.2.1.7: a final procedure is not a comb/edge
                 // block. `$finish` called from an always block leaves that
                 // block's `%m` scope recorded (and active); it must not
@@ -2216,6 +2217,7 @@ impl Simulator {
         );
         let pid = self.next_pid;
         self.next_pid += 1;
+        self.seed_static_process(pid, &ab.scope, StaticProcess::AlwaysProcess);
         if !ab.scope.is_empty() {
             self.process_scope_hint.insert(pid, ab.scope.clone());
         }
@@ -2764,6 +2766,7 @@ impl Simulator {
                     );
                     let pid = self.next_pid;
                     self.next_pid += 1;
+                    self.seed_static_process(pid, &ab.scope, StaticProcess::AlwaysProcess);
                     if !ab.scope.is_empty() {
                         self.process_scope_hint.insert(pid, ab.scope.clone());
                     }
@@ -2859,6 +2862,7 @@ impl Simulator {
                     };
                     let pid = self.next_pid;
                     self.next_pid += 1;
+                    self.seed_static_process(pid, &ab.scope, StaticProcess::AlwaysProcess);
                     self.process_scope_hint.insert(pid, ab.scope.clone());
                     self.process_origin.insert(pid, (ab.stmt.span, "always block"));
                     self.event_queue.schedule(0, pid, stmts.into_vec().into());
@@ -2959,6 +2963,7 @@ impl Simulator {
                 );
                 let pid = self.next_pid;
                 self.next_pid += 1;
+                self.seed_static_process(pid, &ab.scope, StaticProcess::AlwaysProcess);
                 if !ab.scope.is_empty() {
                     self.process_scope_hint.insert(pid, ab.scope.clone());
                 }
@@ -2994,6 +2999,7 @@ impl Simulator {
                 );
                 let pid = self.next_pid;
                 self.next_pid += 1;
+                self.seed_static_process(pid, &ab.scope, StaticProcess::AlwaysProcess);
                 if !ab.scope.is_empty() {
                     self.process_scope_hint.insert(pid, ab.scope.clone());
                 }
@@ -3278,6 +3284,12 @@ impl Simulator {
         }
         let pid = self.next_pid;
         self.next_pid += 1;
+        let kind = if is_always {
+            StaticProcess::AlwaysProcess
+        } else {
+            StaticProcess::Initial
+        };
+        self.seed_static_process(pid, scope, kind);
         if !scope.is_empty() {
             self.process_scope_hint.insert(pid, scope.to_string());
         }

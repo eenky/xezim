@@ -4839,6 +4839,7 @@ impl Simulator {
             }
             let pid = self.next_pid;
             self.next_pid += 1;
+            self.seed_static_process(pid, &scope, StaticProcess::Initial);
             if let Some(first) = stmts.first() {
                 self.process_origin
                     .insert(pid, (first.span, "program initial block"));

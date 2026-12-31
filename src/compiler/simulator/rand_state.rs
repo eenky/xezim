@@ -48,6 +48,19 @@ impl Simulator {
     }
 }
 
+/// The kinds of static processes that `SvRng::static_stream` numbers.
+#[derive(Clone, Copy)]
+pub(crate) enum StaticProcess {
+    Initial = 0,
+    /// An `always` block that the scheduler runs on demand.
+    Always = 1,
+    /// The initializers of static variables.
+    Variable = 2,
+    /// An `always` block that is a process with waits of its own.
+    AlwaysProcess = 3,
+    Final = 4,
+}
+
 /// A random stream (IEEE 1800-2023 §18.14 "Random stability").
 ///
 /// §18.14 requires every *object* and every *process* to own an independent,
@@ -104,6 +117,26 @@ impl SvRng {
         if pid == 0 { return self; }
         self.state = self.state.wrapping_add((pid as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         Self::from_seed(self.next_state())
+    }
+
+    /// §18.14.1: the stream of the `rank`-th static process of its kind in the
+    /// instance `scope`. It depends on that instance alone, so code added to
+    /// another module leaves it as it is. The path takes part, so that two
+    /// instances of one module do not draw the same values.
+    pub(super) fn static_stream(self, scope: &str, kind: StaticProcess, rank: usize) -> Self {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in scope
+            .bytes()
+            .chain([0xff, kind as u8])
+            .chain((rank as u64).to_le_bytes())
+        {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        let mut seed = SvRng {
+            state: self.state ^ h,
+        };
+        Self::from_seed(seed.next_state())
     }
 
     pub(super) fn child_stream(&mut self) -> Self {

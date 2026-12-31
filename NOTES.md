@@ -16,6 +16,32 @@ in [docs/user-guide.md](docs/user-guide.md); building and contributing are in
   see the edges a resumed `wait` makes at the end of a step, and a pulse from
   one `#0` round to the next.
 
+- **Correctness** — Fork: `randomize()` solves a relation that reads an element
+  of an ordinary array at a random index, `gap + offset < limit[word]`, for
+  each index (§18.3). It was judged only once every variable had a value, so
+  the call failed or a `dist` item that leads there never came up. The same
+  holds for `inside`, several dimensions, dynamic and associative arrays,
+  queues, arrays of other objects and `std::randomize`.
+
+- **Correctness** — Fork: `randomize()` no longer writes to an array that is not
+  an active random variable when a constraint compares its element with `==`:
+  an ordinary array, one switched off with `rand_mode(0)`, or one that the
+  argument list leaves out (§18.3, §18.8, §18.11). A constraint without a
+  solution was reported as solved.
+
+- **Correctness** — Fork: before `randomize()` gives up, its search also makes
+  many short runs with other early guesses (§18.6.1). An array with a fixed
+  number of zeros, ones, twos and threes failed in 2 of 100 calls.
+
+- **Correctness** — Fork: the random stream of a static process depends on its
+  place in its own module instance only (§18.14.1), so code added to another
+  module leaves the random values of a testbench alone. Runs with a given seed
+  draw other values than before this release.
+
+- **Correctness** — Fork: the coverage results file lists every bin of a
+  covergroup, automatic and never hit ones too (§19.5.3, §19.6), and its order
+  is the same on every run.
+
 - **Performance** — Bytecode handles more class struct copies, indexed packed fields, dynamic
   array allocation, queue appends and package array accesses. Compiled
   `foreach` respects descending class array bounds (§12.7.3). Scalar

@@ -486,3 +486,53 @@ fn package_subroutine_assertions_carry_the_package_file_and_line() {
     assert!(json.contains("\"assertion_sites\": 3"), "{json}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// §19.5.3, §19.6: the results file lists every bin of a covergroup, automatic
+/// and never hit ones too, in the same order on every run.
+#[test]
+fn every_covergroup_bin_is_listed() {
+    let d = scratch("bins");
+    let top = d.join("top.sv");
+    std::fs::write(
+        &top,
+        "module top;\n\
+        \x20 bit [1:0] mode; bit level;\n\
+        \x20 covergroup cg;\n\
+        \x20   modes: coverpoint mode;\n\
+        \x20   levels: coverpoint level { bins low = {0}; bins high = {1}; }\n\
+        \x20   both: cross modes, levels;\n\
+        \x20 endgroup\n\
+        \x20 cg c = new;\n\
+        \x20 initial begin mode = 2; level = 1; c.sample(); c.sample(); end\n\
+        endmodule\n",
+    )
+    .unwrap();
+    let run = |name: &str| {
+        let db = d.join(name);
+        let out = Command::new(xezim())
+            .env("XEZIM_COV_DB", &db)
+            .arg("--no-cache")
+            .arg(&top)
+            .output()
+            .expect("run xezim");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        std::fs::read_to_string(&db).expect("coverage file")
+    };
+    let json = run("a.json");
+    for bin in [
+        "\"modes.auto[0]\": 0",
+        "\"modes.auto[2]\": 2",
+        "\"levels.low\": 0",
+        "\"levels.high\": 2",
+        "\"both.<auto[2],high>\": 2",
+        "\"both.<auto[3],low>\": 0",
+    ] {
+        assert!(json.contains(bin), "{bin} is missing: {json}");
+    }
+    assert_eq!(json, run("b.json"));
+    let _ = std::fs::remove_dir_all(&d);
+}

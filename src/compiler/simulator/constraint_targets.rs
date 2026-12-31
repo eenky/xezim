@@ -1496,13 +1496,35 @@ impl Simulator {
     }
 
     /// Whether the collection element `key` (`<h>#m[i]`, or `m[i]` of
-    /// `handle`) belongs to a `rand` member of its object's class.
+    /// `handle`) is one that this solve of `handle` may choose: an active
+    /// `rand` member of it, or of an object it reaches through rand handles.
     pub(super) fn coll_key_is_rand(&self, handle: usize, key: &str) -> bool {
         let (h, rest) = match key.split_once('#') {
             Some((h, r)) => (h.parse::<usize>().unwrap_or(handle), r),
             None => (handle, key),
         };
-        self.prop_is_rand(h, rest.split('[').next().unwrap_or(""))
+        // §18.4, §18.5.9: a rand member of an object that is reached through a
+        // handle which is not rand is state of this solve.
+        if h != handle
+            && !self
+                .rand_child_handles(handle, &self.active_child_rand_members(handle))
+                .contains(&h)
+        {
+            return false;
+        }
+        // §18.8, §18.11: nor is one that rand_mode() or the arguments of
+        // randomize() leave out, whole or by the element.
+        let prop = rest.split('[').next().unwrap_or("");
+        if h == handle
+            && let Some(named) = &self.randomize_subset
+        {
+            return named.contains(prop);
+        }
+        let off = self
+            .rand_mode_disabled
+            .get(&h)
+            .is_some_and(|d| d.contains("*") || d.contains(prop) || d.contains(rest));
+        !off && self.prop_is_rand(h, prop)
     }
 
     /// Whether `prop` is declared `rand`/`randc` in the class of `h` or a
@@ -2839,16 +2861,19 @@ impl Simulator {
             }
         }
         for item in items {
-            // Resolve the element key of whichever side names an element.
+            // Resolve the element key of whichever side names an element to
+            // solve; one of a state collection is only read (§18.3).
+            let mut target = |e: &Expression| {
+                self.coll_elem_expr_key(e)
+                    .filter(|k| self.coll_key_is_rand(handle, k))
+            };
             let key = match &item {
                 ConstraintItem::Expr(e) => match &e.kind {
-                    ExprKind::Binary { left, right, .. } => self
-                        .coll_elem_expr_key(left)
-                        .or_else(|| self.coll_elem_expr_key(right)),
-                    ExprKind::Inside(bx_inside3) => { let expr = &bx_inside3.expr; self.coll_elem_expr_key(expr) },
+                    ExprKind::Binary { left, right, .. } => target(left).or_else(|| target(right)),
+                    ExprKind::Inside(inside) => target(&inside.expr),
                     _ => None,
                 },
-                ConstraintItem::Inside { expr, .. } => self.coll_elem_expr_key(expr),
+                ConstraintItem::Inside { expr, .. } => target(expr),
                 _ => None,
             };
             let Some(key) = key else { continue };

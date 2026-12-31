@@ -98,6 +98,38 @@ fn late_edge_waiters() {
     }
 }
 
+/// §18.3: a constraint that reads an ordinary array at a random index.
+#[test]
+fn constraint_state_element() {
+    run("constraint_state_element.sv", 13);
+}
+
+/// §18.3, §18.8, §18.11: `randomize()` never writes to state.
+#[test]
+fn constraint_state_unchanged() {
+    run("constraint_state_unchanged.sv", 11);
+}
+
+/// §18.6.1: `randomize()` does not give up on a problem that has solutions.
+#[test]
+fn constraint_counts() {
+    run("constraint_counts.sv", 1);
+}
+
+/// §18.14.1: processes added to other modules leave the random values of a
+/// testbench alone.
+#[test]
+fn random_stability() {
+    let source = fixture("random_stability.sv");
+    let run = |text: &str| -> Vec<String> {
+        let sim = simulate(text, 1_000).expect("simulate");
+        sim.output.iter().map(|o| o.message.clone()).collect()
+    };
+    let plain = run(&source);
+    assert_eq!(plain.len(), 2, "{plain:#?}");
+    assert_eq!(plain, run(&format!("`define MORE\n{source}")));
+}
+
 /// A UVM register model with front-door writes, reads, prediction and update.
 #[test]
 fn uvm_register_model() {
