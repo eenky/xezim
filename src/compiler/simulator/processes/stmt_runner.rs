@@ -1896,9 +1896,7 @@ impl Simulator {
                 body,
             } = &stmt.kind
             {
-                if condition.is_some()
-                    && (self.stmt_has_event_wait(body) || self.stmt_is_blocking(body))
-                {
+                if self.stmt_has_event_wait(body) || self.stmt_is_blocking(body) {
                     // §12.7.1: retain the enclosing declaration, and close the
                     // automatic loop scope after the final resumed iteration.
                     let names: Vec<String> = init
@@ -1984,7 +1982,10 @@ impl Simulator {
                         );
                         let while_stmt = Statement::new(
                             StatementKind::While {
-                                condition: condition.clone().unwrap(),
+                                // §12.7.1: a loop without a condition never ends by itself.
+                                condition: condition
+                                    .clone()
+                                    .unwrap_or_else(|| Self::int_literal_expr(1, stmt.span)),
                                 body: Box::new(while_body),
                             },
                             stmt.span,
