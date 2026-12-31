@@ -20,6 +20,7 @@ The version is the upstream one plus `+xez.N`: `xezim --version`.
 | `randomize()` overwrote ordinary arrays, or arrays switched off with `rand_mode(0)` or `randomize(x)`, in an `==` constraint | found while fixing the line above | `constraint_state_unchanged` |
 | `randomize()` sometimes gave up on a constraint set that has solutions | an upstream test failed when the random values changed | `constraint_counts` |
 | Code added to one module changed the random values of another | a seed stopped reproducing its failure | `random_stability` |
+| A `for` loop without a condition did not wait at `@`, `#` or `wait` in its body | an SPI agent hung at the first clock edge | `endless_for_waits` |
 | The coverage file left out automatic bins and bins never hit, and its order changed | every bin had to be named by hand | `every_covergroup_bin_is_listed` |
 
 `new` into array elements and string queues inside maps were broken in 0.11.7

@@ -163,3 +163,9 @@ fn uvm_register_model() {
     let messages: Vec<String> = sim.output.iter().map(|o| o.message.clone()).collect();
     assert_checks(&messages, 7);
 }
+
+/// §12.7.1: a `for` loop without a condition is endless, and its body may wait.
+#[test]
+fn endless_for_waits() {
+    run("endless_for_waits.sv", 9);
+}
